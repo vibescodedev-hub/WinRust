@@ -956,6 +956,7 @@ pub(crate) fn move_over_pill(x: i32) {
 /// `--preview start` with OXID_PREVIEW_TYPE: Start as it is with `q` typed.
 pub(crate) unsafe fn preview_type(q: &str) {
     QUERY.set(q.to_string());
+    ime::caret_reset(q.chars().count());
     QUERY_GEN.set(QUERY_GEN.get().wrapping_add(1));
     InvalidateRect(FH.get(), null(), 0);
 }
@@ -1145,6 +1146,7 @@ fn open_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>) {
         HV.with_borrow_mut(|m| m.retain(|k, _| *k < 1_000_000)); // flyout keys are >= 1_000_000: no stale glow from the last panel
         CTX.set(None);
         ime::reset();
+        ime::caret_reset(0);
         QUERY.set(String::new());
         QUERY_GEN.set(QUERY_GEN.get().wrapping_add(1));
         SELALL.set(false);
@@ -2547,6 +2549,8 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 PASS.set(None);
             } else if k == Kind::Start && QUERY.with_borrow(|q| !q.is_empty()) {
                 QUERY.set(String::new()); // Esc clears the search first, the next one closes
+                ime::caret_reset(0);
+                SELALL.set(false);
                 QUERY_GEN.set(QUERY_GEN.get().wrapping_add(1));
                 SCROLL.set(0);
                 SCROLL_Y.set(0);
@@ -2562,6 +2566,16 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         WM_KEYDOWN if k == Kind::Start && GROUP_RENAME.with_borrow(|r| r.is_some()) => {
             if handle_group_rename_key(hw, wp) {
                 InvalidateRect(hw, null(), 0);
+            }
+        }
+        WM_KEYDOWN if k == Kind::Start && QUERY.with_borrow(|q| !q.is_empty()) && matches!(wp as u16, VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_DELETE) => {
+            if let Some(changed) = ime::move_key(wp, GetKeyState(VK_CONTROL as i32) < 0) {
+                if changed {
+                    CHOSEN.set(false);
+                    query_changed(hw);
+                }
+                InvalidateRect(hw, null(), 0);
+                repaint_bar();
             }
         }
         WM_KEYDOWN if k == Kind::Start && !crate::mac() && OPEN_PIN_GROUP.get().is_some() && matches!(wp as u16, VK_DOWN | VK_UP | VK_LEFT | VK_RIGHT) => {
@@ -2651,25 +2665,7 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                         return 0;
                     }
                 } else {
-                    let mut changed = false;
-                    QUERY.with_borrow_mut(|q| {
-                        let all = SELALL.replace(false);
-                        if c == 1 {
-                            SELALL.set(!q.is_empty()); // Ctrl+A
-                        } else if c == 127 {
-                            // Ctrl+Backspace: the last word
-                            if all { q.clear() } else { let t = q.trim_end().len(); q.truncate(q[..t].rfind(' ').map_or(0, |i| i + 1)); }
-                            changed = true;
-                        } else if c == 8 {
-                            if all { q.clear() } else { q.pop(); }
-                            changed = true;
-                        } else if let Some(ch) = char::from_u32(c).filter(|_| c >= 32) {
-                            if all { q.clear() }
-                            q.push(ch);
-                            changed = true;
-                        }
-                    });
-                    if changed {
+                    if ime::edit_char(c) {
                         CHOSEN.set(false);
                         query_changed(hw);
                     }
