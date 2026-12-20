@@ -547,7 +547,8 @@ pub fn pick_file(owner: HWND, initial: &str) -> Option<String> {
 fn native_pick_file(owner: HWND, initial: &str, spec: &str) -> Option<String> {
     use winapi::um::commdlg::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW};
     let mut buf = [0u16; 1024];
-    let start: Vec<u16> = initial.trim().trim_matches('"').encode_utf16().take(1023).collect();
+    let trimmed = initial.trim().trim_matches('"');
+    let start: Vec<u16> = trimmed.encode_utf16().take(winrust_common::utf16::prefix_len(trimmed, 1023)).collect();
     buf[..start.len()].copy_from_slice(&start);
     let filter = wide(&spec.replace('|', "\0"));
     let title = wide(t!("Обзор", "Browse", ja: "参照", pt: "Procurar", zh: "浏览"));

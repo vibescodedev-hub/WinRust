@@ -1909,7 +1909,7 @@ fn save_csv_as(owner: windows_sys::Win32::Foundation::HWND, dir: &std::path::Pat
     use windows_sys::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
     let wide = |s: &std::ffi::OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
     let mut file = [0u16; 1024];
-    for (to, c) in file.iter_mut().zip(name.encode_utf16().take(1023)) {
+    for (to, c) in file.iter_mut().zip(name.encode_utf16().take(winrust_common::utf16::prefix_len(name, 1023))) {
         *to = c;
     }
     let (dir, filter, ext) = (wide(dir.as_os_str()), wide("CSV\0*.csv\0".as_ref()), wide("csv".as_ref()));
